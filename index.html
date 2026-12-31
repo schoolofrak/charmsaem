@@ -402,9 +402,10 @@ details.old{margin-top:14px}details.old summary{cursor:pointer;min-height:var(--
 .card>.row>.grow{min-width:min(100%,14em)}
 .modal .row+.row{margin-top:8px}
 .toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+@media (min-width:901px) and (min-aspect-ratio:1/1){.ring{right:auto;left:max(calc(100vw - 97vh),calc(clamp(20px,4.5vw,56px) + 27rem + 28px))}}
 @media (max-width:900px),(max-aspect-ratio:1/1){.ring{width:min(62vw,440px);right:-22vw;transform:translateY(-36%)}}
 @media (max-width:780px){.cats{flex-wrap:nowrap;overflow-x:auto;margin-left:calc(var(--pad)*-1);margin-right:calc(var(--pad)*-1);padding:2px var(--pad) 6px}.cat{flex:none}}
-@media (max-height:520px) and (min-width:600px){.ring{width:auto;right:-34vh;transform:translateY(-50%)}.cmain{width:min(56vw,26rem)}.cmain h1{white-space:normal}}
+@media (max-height:520px) and (min-width:600px){.ring{width:auto;right:auto;left:max(calc(100vw - 97vh),calc(clamp(20px,4.5vw,56px) + min(54vw,26rem) + 14px));transform:translateY(-50%)}.cmain{width:min(54vw,26rem)}.cmain h1{white-space:normal}}
 .deck>.row>.grow{min-width:0}
 @media (max-width:640px){#elist .item{flex-wrap:wrap}#elist .item>.grow{min-width:0}#elist .item>.row:last-child{width:100%;justify-content:flex-end}}
 .chip.b{color:#066B4D}
