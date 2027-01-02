@@ -421,6 +421,27 @@ a.btn{text-decoration:none}
 .webname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .webframe{flex:1;width:100%;min-height:0;border:0;background:var(--card)}
 .webpv iframe{display:block;width:100%;height:min(44vh,340px);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);margin-bottom:12px}
+/* 모두 보기 */
+.modal:has(.scr){width:min(100%,96rem)}
+.scrsum{margin-bottom:12px}
+.scrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,46%),1fr));gap:10px}
+.scrtile{min-width:0;border:2px solid var(--line);border-radius:var(--radius-sm);background:var(--card);overflow:hidden}
+.scrtile.warn{border-color:var(--accent)}
+.scrtile.wait{border-style:dashed}
+.scrtile.off{opacity:.55}
+.scrhead{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--pastel-blue)}
+.scrhead .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scrhead .dot{flex:none}
+.scrbody{aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden}
+.scrbody img{width:100%;height:100%;object-fit:contain;background:var(--stage)}
+.scrmsg{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;text-align:center;overflow-wrap:anywhere}
+.scrmsg .ic{width:1.8em;height:1.8em;color:var(--primary)}
+.scrans{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-content:center;padding:8px;max-height:100%;overflow:auto;font-weight:700;color:var(--primary-dark);overflow-wrap:anywhere}
+.scrans span{background:var(--pastel-blue);border-radius:6px;padding:2px 8px}
+.scrgrid{grid-template-columns:repeat(auto-fill,minmax(min(220px,46%),1fr))}
+.scrbody{aspect-ratio:auto;min-height:5.5em}
+.scrbody img{aspect-ratio:16/10;height:auto}
+.modal:has(.scr){min-height:min(70vh,36rem)}
 </style>
 </head>
 <body>
@@ -531,6 +552,48 @@ function editWeb(it,at){
     h('label',{class:'f'},h('span',null,'프로그램 이름'),name),h('label',{class:'f'},h('span',null,'프로그램 주소 (링크)'),url),h('label',{class:'f'},h('span',null,'여는 방법'),mode),pv,err,
     h('div',{class:'row'},h('button',{class:'btn',onclick:save},isNew?'추가':'확인'),h('button',{class:'btn btn-ghost',onclick:()=>m.close()},'취소'))),{wide:true});
   show();
+}
+/* ===== 모두 보기: 참여자마다 지금 보는 화면과 낸 답을 한눈에 ===== */
+function pReport(){
+  const s=P.s; if(!s||s.status==='closed') return;
+  const want=()=>(P.follow||P.view===P.s.cur)?null:P.view;
+  if(want()===P.sentView) return;
+  clearTimeout(P.vt); P.vt=setTimeout(async()=>{ const v=want(); if(v===P.sentView||!P.sid) return; try{ await rpc('p_view',{p_session:P.sid,p_token:P.token,p_view:v}); P.sentView=v; }catch(e){} },700);
+}
+function hScreens(){
+  const grid=h('div',{class:'scrgrid'}), sum=h('div',{class:'row scrsum'}), box=h('div',{class:'scr'},sum,grid);
+  let timer=null, busy=false, wall=null, wallId='', only=false, last=null;
+  const flt=h('button',{class:'btn btn-ghost btn-sm',type:'button','aria-pressed':'false',onclick:()=>{ only=!only; flt.setAttribute('aria-pressed',only?'true':'false'); flt.className='btn btn-sm '+(only?'btn-accent':'btn-ghost'); if(last) draw(last); }},'확인할 사람만');
+  const tile=(p,item,i,moved,s)=>{
+    let body, tag=null, cls='';
+    if(s.board) body=h('div',{class:'scrmsg'},'빈 칠판');
+    else if(!item) body=h('div',{class:'scrmsg'},'준비 중');
+    else if(item.type==='slide'){ body=h('img',{src:item.img,alt:'',loading:'lazy'}); tag=h('span',{class:'chip '+(moved?'y':'b')},(i+1)+'쪽'); if(moved) cls=' warn'; }
+    else if(item.type==='web') body=h('div',{class:'scrmsg'},icoEl('\ue000🌐'),h('b',null,item.q),h('span',{class:'soft small'},'프로그램 사용 중'));
+    else if(!p.has){ body=h('div',{class:'scrmsg soft'},'아직 답하지 않았어요'); cls=' wait'; tag=h('span',{class:'chip r'},'대기'); }
+    else if(item.type==='draw'){ body=h('div',{class:'scrmsg'},p.value&&p.value.done?'풀이를 냈어요':'풀고 있어요'); tag=h('span',{class:'chip'+(p.value&&p.value.done?'':' b')},p.value&&p.value.done?'제출':'푸는 중'); }
+    else{
+      const v=Array.isArray(p.value)?p.value:[], txt=item.options&&!isShort(item)?v.map(n=>(n+1)+'. '+(item.options[n]==null?'':item.options[n])):v.map(String);
+      body=h('div',{class:'scrans'},txt.map(t=>h('span',null,t)));
+      if(item.type==='quiz') tag=p.correct===true?h('span',{class:'chip'},'정답'):p.correct===false?h('span',{class:'chip r'},'오답'):h('span',{class:'chip y'},'미채점'); else tag=h('span',{class:'chip'},'응답');
+    }
+    return h('div',{class:'scrtile'+cls+(p.online?'':' off')},h('div',{class:'scrhead'},h('span',{class:'dot'+(p.online?' on':''),title:p.online?'접속 중':'접속 끊김'}),h('b',{class:'nm'},p.name),tag),h('div',{class:'scrbody'},body));
+  };
+  function draw(r){
+    last=r; const d=H.d; if(!d) return; const s=d.session, items=d.deck.items, cur=items[s.cur], free=!s.lock&&!s.board&&cur&&cur.type==='slide';
+    const ppl=r.people.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+    const act=!s.board&&cur&&cur.type!=='slide'&&cur.type!=='web';
+    const rows=ppl.map(p=>{ const vi=free&&p.view!=null&&items[p.view]&&items[p.view].type==='slide'?p.view:s.cur; return {p:p,i:vi,moved:vi!==s.cur}; });
+    const on=ppl.filter(p=>p.online).length, ans=ppl.filter(p=>p.has).length, mv=rows.filter(x=>x.moved).length;
+    sum.replaceChildren(...[h('span',{class:'chip b'},'접속 '+on+' / '+ppl.length+'명'),act?h('span',{class:'chip y'},'응답 '+ans+'명 · 남은 사람 '+(ppl.length-ans)+'명'):null,free?h('span',{class:'chip'+(mv?' y':'')},'다른 쪽 보는 사람 '+mv+'명'):null,h('span',{class:'grow'}),flt].filter(Boolean));
+    if(act&&cur.type==='draw'){ if(wallId!==cur.id){ if(wall) wall.stop(); wall=makeWall(H.sid,cur); wallId=cur.id; grid.replaceChildren(wall.el); grid.className='scrwall'; wall.start(); } flt.hidden=true; return; }
+    if(wall){ wall.stop(); wall=null; wallId=''; } grid.className='scrgrid'; flt.hidden=false;
+    const show=only?rows.filter(x=>!x.p.online||x.moved||(act&&!x.p.has)||(cur&&cur.type==='quiz'&&x.p.correct===false)):rows;
+    grid.replaceChildren(...(show.length?show.map(x=>tile(x.p,items[x.i],x.i,x.moved,s)):[h('p',{class:'soft'},ppl.length?'확인할 사람이 없습니다. 모두 잘 따라오고 있어요.':'아직 들어온 사람이 없습니다.')]));
+  }
+  async function load(){ if(busy||document.hidden) return; busy=true; try{ draw(await arpc('host_screens',{p_session:H.sid})); }catch(e){ if(!last) sum.replaceChildren(h('span',{class:'err'},msg(e))); } busy=false; }
+  modal('\ue000👥 모두 보기',box,{wide:true,onclose:()=>{ clearInterval(timer); if(wall) wall.stop(); }});
+  load(); timer=setInterval(load,3000);
 }
 function modal(title,body,opts){
   opts=opts||{};
@@ -1238,7 +1301,7 @@ function pMove(d){
   if(i<0||i>=s.items.length) return;
   P.view=i; P.follow=(i===s.cur); renderP();
 }
-function renderP(){ renderP0(); if(P.pins) P.pins.place(); }
+function renderP(){ renderP0(); pReport(); if(P.pins) P.pins.place(); }
 function renderP0(){
   const s=P.s; if(!s||!document.getElementById('pstage')) return;
   document.getElementById('ptitle').textContent=s.title;
@@ -1636,7 +1699,7 @@ async function viewHost(sid){
       h('button',{class:'btn btn-ghost btn-sm',id:'hfull','aria-label':'전체 보기',title:'전체 보기: 메뉴를 아래 한 줄로 모으고 교안을 크게 봅니다',onclick:()=>hPresent(!document.getElementById('hroom').classList.contains('present'))},'\ue000⛶'),
       h('button',{class:'btn btn-sub btn-sm',id:'hsidebtn',onclick:()=>{ H.side=!H.side; H.sideKey=''; renderH(); }},'\ue000☰ 패널')),
     h('div',{class:'body'},stage,h('div',{class:'side',id:'hside'})),
-    h('div',{class:'bar',id:'hbot'},h('button',{class:'btn btn-sub',id:'hprev',onclick:()=>hGo(-1)},'\ue000◀ 이전'),h('span',{class:'chip',id:'hpage'}),h('button',{class:'btn',id:'hnext',onclick:()=>hGo(1)},'\ue000다음 ▶'),h('button',{class:'btn btn-ghost',id:'hpen',onclick:()=>{ H.pen=!H.pen; renderH(); }},'\ue000✏️ 판서'),h('button',{class:'btn btn-ghost',id:'hboard',onclick:()=>{ const on=!H.d.session.board; if(on) H.pen=true; hSet({board:on}); }},'빈 칠판'),h('button',{class:'btn btn-ghost',id:'hcap',title:'화면 일부를 캡처해 고정합니다 (F1)',onclick:hCapture},'\ue000📌 캡처'),h('button',{class:'btn btn-ghost',id:'hclock',title:'타이머를 모든 화면에 띄웁니다',onclick:()=>hTimerDlg()},'\ue000⏱ 타이머'),h('span',{class:'grow',id:'hgrow'}),h('div',{class:'row',id:'hctl'}),h('button',{class:'btn btn-ghost',id:'hfold',title:'메뉴 접기',onclick:()=>hFold(true)},'\ue000▼ 접기'))));
+    h('div',{class:'bar',id:'hbot'},h('button',{class:'btn btn-sub',id:'hprev',onclick:()=>hGo(-1)},'\ue000◀ 이전'),h('span',{class:'chip',id:'hpage'}),h('button',{class:'btn',id:'hnext',onclick:()=>hGo(1)},'\ue000다음 ▶'),h('button',{class:'btn btn-ghost',id:'hpen',onclick:()=>{ H.pen=!H.pen; renderH(); }},'\ue000✏️ 판서'),h('button',{class:'btn btn-ghost',id:'hboard',onclick:()=>{ const on=!H.d.session.board; if(on) H.pen=true; hSet({board:on}); }},'빈 칠판'),h('button',{class:'btn btn-ghost',id:'hcap',title:'화면 일부를 캡처해 고정합니다 (F1)',onclick:hCapture},'\ue000📌 캡처'),h('button',{class:'btn btn-ghost',id:'hall',title:'참여자마다 지금 보는 화면과 낸 답을 모아 봅니다',onclick:()=>hScreens()},'\ue000👥 모두 보기'),h('button',{class:'btn btn-ghost',id:'hclock',title:'타이머를 모든 화면에 띄웁니다',onclick:()=>hTimerDlg()},'\ue000⏱ 타이머'),h('span',{class:'grow',id:'hgrow'}),h('div',{class:'row',id:'hctl'}),h('button',{class:'btn btn-ghost',id:'hfold',title:'메뉴 접기',onclick:()=>hFold(true)},'\ue000▼ 접기'))));
   hInkInit(stage);
   H.notes={}; H.pchain=Promise.resolve(); H.pins=makePins(stage,{edit:true,onChange:hPinsSave});
   arpc('host_ink_get',{p_session:sid,p_key:'_pins'}).then(r=>{ if(g===H.gen&&H.pins) H.pins.set(r.strokes); }).catch(()=>{});
